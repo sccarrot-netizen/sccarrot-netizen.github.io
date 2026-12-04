@@ -135,15 +135,18 @@ def backfill(data):
 
 def fill_summaries(data, max_pages=400):
     """모바일 글 목록에서 요약(본문 앞부분)을 가져와 채운다. 실패해도 나머지는 그대로 진행."""
-    filled, page = 0, 1
+    filled, page, seen = 0, 1, set()
+    started = time.monotonic()
     try:
-        while page <= max_pages:
+        while page <= max_pages and time.monotonic() - started < 480:  # 최대 8분
             url = (f"https://m.blog.naver.com/api/blogs/{BLOG_ID}/post-list"
                    f"?categoryNo=0&itemCount=30&page={page}")
             js = json.loads(fetch(url, referer=f"https://m.blog.naver.com/{BLOG_ID}?tab=1"))
             items = (js.get("result") or {}).get("items") or []
-            if not items:
+            new_ids = {str(it.get("logNo", "")) for it in items} - seen
+            if not items or not new_ids:  # 빈 페이지이거나 같은 페이지가 반복되면 끝
                 break
+            seen |= new_ids
             for it in items:
                 log_no = str(it.get("logNo", ""))
                 brief = clean_text(it.get("briefContents") or "")
